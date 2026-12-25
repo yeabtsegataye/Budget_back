@@ -26,11 +26,25 @@ router.get('/:uid', async (req, res) => {
 // POST /api/categories - Create new category
 router.post('/', async (req, res) => {
   try {
-    const { uid, name, icon, color, type, budgetLimit } = req.body;
+    const { uid, name, icon, color, type, budgetLimit, clientId } = req.body;
 
     if (req.user.uid !== uid) {
       return res.status(403).json({ error: 'Forbidden' });
     }
+
+    // Idempotency: a locally-queued create may be retried while the original
+    // request was actually received by the server. Return the existing record
+    // instead of inserting a duplicate.
+    if (clientId) {
+      const existing = await Category.findOne({ uid, clientId });
+      if (existing) return res.json(existing);
+    }
+
+    // FIX: never pass NaN to Mongoose (parseFloat(null) === NaN), which makes
+    // Category.save() throw an AssertionError -> 500. Empty/null values become null.
+    const parsedBudget = budgetLimit != null && budgetLimit !== ''
+      ? parseFloat(budgetLimit)
+      : null;
 
     const category = new Category({
       uid,
@@ -39,13 +53,17 @@ router.post('/', async (req, res) => {
       color,
       type,
       isDefault: false,
-      budgetLimit: budgetLimit !== undefined ? parseFloat(budgetLimit) : null
+      budgetLimit: Number.isNaN(parsedBudget) ? null : parsedBudget,
+      clientId: clientId || null
     });
 
     await category.save();
     res.status(201).json(category);
   } catch (error) {
     console.error('Error creating category:', error);
+    if (error.name === 'ValidationError') {
+      return res.status(400).json({ error: error.message });
+    }
     res.status(500).json({ error: 'Internal server error' });
   }
 });
@@ -72,7 +90,12 @@ router.put('/:id', async (req, res) => {
     category.name = name;
     category.icon = icon;
     category.color = color;
-    if (req.body.budgetLimit !== undefined) category.budgetLimit = req.body.budgetLimit !== null ? parseFloat(req.body.budgetLimit) : null;
+    if (req.body.budgetLimit !== undefined) {
+      const parsed = req.body.budgetLimit != null && req.body.budgetLimit !== ''
+        ? parseFloat(req.body.budgetLimit)
+        : null;
+      category.budgetLimit = Number.isNaN(parsed) ? null : parsed;
+    }
 
     await category.save();
     res.json(category);

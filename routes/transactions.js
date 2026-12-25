@@ -53,10 +53,18 @@ router.get('/:uid', async (req, res) => {
 // POST /api/transactions - Add new transaction
 router.post('/', async (req, res) => {
   try {
-    const { uid, type, amount, category, date, note, bankId, isRecurring, recurringFrequency, transferToBankId } = req.body;
+    const { uid, type, amount, category, date, note, bankId, isRecurring, recurringFrequency, transferToBankId, clientId } = req.body;
 
     if (req.user.uid !== uid) {
       return res.status(403).json({ error: 'Forbidden' });
+    }
+
+    // Idempotency: a locally-queued create may be retried while the original
+    // request was actually received by the server. Return the existing record
+    // instead of inserting a duplicate.
+    if (clientId) {
+      const existing = await Transaction.findOne({ uid, clientId });
+      if (existing) return res.json(existing);
     }
 
     const transaction = new Transaction({
@@ -69,7 +77,8 @@ router.post('/', async (req, res) => {
       bankId: bankId || null,
       isRecurring: Boolean(isRecurring),
       recurringFrequency: Boolean(isRecurring) ? (recurringFrequency || null) : null,
-      transferToBankId: transferToBankId || null
+      transferToBankId: transferToBankId || null,
+      clientId: clientId || null
     });
 
     await transaction.save();

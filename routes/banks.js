@@ -58,10 +58,16 @@ router.get('/:uid', async (req, res) => {
 // POST /api/banks - Create bank account
 router.post('/', async (req, res) => {
   try {
-    const { uid, name, icon, color, initialBalance, currency } = req.body;
+    const { uid, name, icon, color, initialBalance, currency, clientId } = req.body;
     if (req.user.uid !== uid) return res.status(403).json({ error: 'Forbidden' });
 
-    const bank = new BankAccount({ uid, name, icon, color, initialBalance: parseFloat(initialBalance) || 0, currency: currency || 'ETB' });
+    // Idempotent retries (see transactions route).
+    if (clientId) {
+      const existing = await BankAccount.findOne({ uid, clientId });
+      if (existing) return res.json({ ...existing.toObject(), currentBalance: existing.initialBalance });
+    }
+
+    const bank = new BankAccount({ uid, name, icon, color, initialBalance: parseFloat(initialBalance) || 0, currency: currency || 'ETB', clientId: clientId || null });
     await bank.save();
     res.status(201).json({ ...bank.toObject(), currentBalance: bank.initialBalance });
   } catch (error) {

@@ -18,6 +18,7 @@ const userSchema = new mongoose.Schema({
   currency: { type: String, default: 'USD' },
   theme: { type: String, enum: ['light', 'dark'], default: 'light' },
   resetPasswordToken: String,
+  resetPasswordCode: String,
   resetPasswordExpires: Date
 });
 

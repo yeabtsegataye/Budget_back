@@ -8,7 +8,10 @@ const savingsGoalSchema = new mongoose.Schema({
   savedAmount: { type: Number, default: 0 },
   deadline: { type: Date, default: null },
   notes: { type: String, default: '' },
+  // Client-generated id used to make offline/retried creates idempotent.
+  clientId: { type: String, default: null },
   createdAt: { type: Date, default: Date.now }
 });
 savingsGoalSchema.index({ uid: 1 });
+savingsGoalSchema.index({ uid: 1, clientId: 1 });
 module.exports = mongoose.model('SavingsGoal', savingsGoalSchema);

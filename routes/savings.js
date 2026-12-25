@@ -20,15 +20,21 @@ router.get('/:uid', async (req, res) => {
 // POST /api/savings
 router.post('/', async (req, res) => {
   try {
-    const { uid, name, icon, color, targetAmount, savedAmount, deadline, notes } = req.body;
+    const { uid, name, icon, color, targetAmount, savedAmount, deadline, notes, clientId } = req.body;
     if (req.user.uid !== uid) return res.status(403).json({ error: 'Forbidden' });
     if (!name || !targetAmount) return res.status(400).json({ error: 'name and targetAmount are required' });
+    // Idempotent retries (see transactions route).
+    if (clientId) {
+      const existing = await SavingsGoal.findOne({ uid, clientId });
+      if (existing) return res.json(existing);
+    }
     const goal = new SavingsGoal({
       uid, name, icon: icon || '🎯', color: color || '#6366f1',
       targetAmount: parseFloat(targetAmount),
       savedAmount: parseFloat(savedAmount) || 0,
       deadline: deadline ? new Date(deadline) : null,
-      notes: notes || ''
+      notes: notes || '',
+      clientId: clientId || null
     });
     await goal.save();
     res.status(201).json(goal);

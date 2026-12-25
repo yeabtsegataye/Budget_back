@@ -18,11 +18,14 @@ const transactionSchema = new mongoose.Schema({
     default: null
   },
   transferToBankId: { type: String, default: null },
+  // Client-generated id used to make offline/retried creates idempotent.
+  clientId: { type: String, default: null },
   createdAt: { type: Date, default: Date.now }
 });
 
 // Indexes for performance
 transactionSchema.index({ uid: 1, date: -1 });
 transactionSchema.index({ uid: 1, type: 1, category: 1 });
+transactionSchema.index({ uid: 1, clientId: 1 });
 
 module.exports = mongoose.model('Transaction', transactionSchema);

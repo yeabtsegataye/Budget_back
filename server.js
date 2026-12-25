@@ -13,6 +13,7 @@ const statsRoutes = require('./routes/stats');
 const userRoutes = require('./routes/user');
 const bankRoutes = require('./routes/banks');
 const savingsRoutes = require('./routes/savings');
+const lentRoutes = require('./routes/lent');
 
 const app = express();
 const PORT = parseInt(process.env.PORT, 10) || 5000;
@@ -95,6 +96,8 @@ app.get('/', (req, res) => {
         update: 'PUT /api/user/profile',
         changePassword: 'PUT /api/user/change-password'
       },
+      savings: '/api/savings/*',
+      lent: '/api/lent/*',
       health: 'GET /health'
     },
     docs: 'For more information, visit the API documentation',
@@ -110,6 +113,7 @@ app.use('/api/stats', statsRoutes);
 app.use('/api/user', userRoutes);
 app.use('/api/banks', bankRoutes);
 app.use('/api/savings', savingsRoutes);
+app.use('/api/lent', lentRoutes);
 
 // 404 handler for undefined routes
 app.use('*', (req, res) => {
@@ -123,7 +127,10 @@ app.use('*', (req, res) => {
       transactions: '/api/transactions/*',
       categories: '/api/categories/*',
       stats: '/api/stats/*',
-      user: '/api/user/*'
+      user: '/api/user/*',
+      banks: '/api/banks/*',
+      savings: '/api/savings/*',
+      lent: '/api/lent/*'
     }
   });
 });

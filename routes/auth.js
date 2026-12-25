@@ -124,12 +124,14 @@ router.post('/forgot-password', async (req, res) => {
       return res.json({ message: 'If the email exists, a reset link has been sent' });
     }
 
-    // Generate reset token
+    // Generate reset token (for the web link) and a 6-digit code (for the app)
     const resetToken = crypto.randomBytes(32).toString('hex');
+    const resetCode = String(Math.floor(100000 + Math.random() * 900000));
     const resetTokenExpiry = Date.now() + 3600000; // 1 hour
 
-    // Save reset token to user (you might want to add these fields to your User model)
+    // Save reset token + code to user (add these fields to your User model)
     user.resetPasswordToken = resetToken;
+    user.resetPasswordCode = resetCode;
     user.resetPasswordExpires = resetTokenExpiry;
     await user.save();
 
@@ -144,9 +146,10 @@ router.post('/forgot-password', async (req, res) => {
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
           <h2 style="color: #333;">Password Reset Request</h2>
           <p>You requested a password reset for your Budget App account.</p>
-          <p>Click the link below to reset your password:</p>
+          <p style="font-size: 18px;">Your reset code is: <strong style="font-size: 28px; letter-spacing: 4px;">${resetCode}</strong></p>
+          <p>Enter this code in the Budget App to choose a new password. It expires in 1 hour.</p>
+          <p style="margin-top: 24px;">Or click the link below to reset your password on the web:</p>
           <a href="${resetUrl}" style="background-color: #007bff; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px; display: inline-block; margin: 20px 0;">Reset Password</a>
-          <p>This link will expire in 1 hour.</p>
           <p>If you didn't request this reset, please ignore this email.</p>
           <p>Best regards,<br>Budget App Team</p>
         </div>
@@ -169,8 +172,13 @@ router.post('/reset-password', async (req, res) => {
       return res.status(400).json({ error: 'Token and password are required' });
     }
 
+    // Accept either the web-link token or the in-app 6-digit code
+    const tokenValue = String(token).trim();
     const user = await User.findOne({
-      resetPasswordToken: token,
+      $or: [
+        { resetPasswordToken: tokenValue },
+        { resetPasswordCode: tokenValue }
+      ],
       resetPasswordExpires: { $gt: Date.now() }
     });
 
@@ -182,6 +190,7 @@ router.post('/reset-password', async (req, res) => {
     const hashedPassword = await bcrypt.hash(password, 10);
     user.password = hashedPassword;
     user.resetPasswordToken = undefined;
+    user.resetPasswordCode = undefined;
     user.resetPasswordExpires = undefined;
     await user.save();
 

@@ -33,9 +33,13 @@ router.get('/:uid', async (req, res) => {
         case 'daily':
           rangeStart = new Date(now.getTime() - 24 * 60 * 60 * 1000);
           break;
-        case 'weekly':
-          rangeStart = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+        case 'weekly': {
+          const daysSinceMonday = (now.getDay() + 6) % 7;
+          rangeStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysSinceMonday);
+          rangeEnd = new Date(rangeStart.getFullYear(), rangeStart.getMonth(), rangeStart.getDate() + 7);
+          rangeEnd.setMilliseconds(-1);
           break;
+        }
         case 'monthly':
           rangeStart = currentMonth;
           break;
@@ -67,7 +71,7 @@ router.get('/:uid', async (req, res) => {
 
     // Previous period computation
     const periodLen = isAll ? 0 : rangeEnd - rangeStart;
-    const prevStart = isAll ? new Date(0) : new Date(rangeStart.getTime() - periodLen);
+    const prevStart = isAll ? new Date(0) : new Date(rangeStart.getTime() - periodLen - 1);
     const prevEnd = isAll ? new Date(0) : new Date(rangeStart.getTime() - 1);
     const prevStats = isAll ? [] : await Transaction.aggregate([
       { $match: { uid, type: { $ne: 'transfer' }, date: { $gte: prevStart, $lte: prevEnd } } },
@@ -123,13 +127,34 @@ router.get('/:uid', async (req, res) => {
       { $sort: { '_id': 1 } }
     ]);
 
-    // Daily spending
+    // Daily totals: `total` stays expense-only (used by the web dashboard)
+    // while `income`, `expenses` and `net` let the mobile calendar show the
+    // income-minus-expenses result for each day.
     const dailySpending = await Transaction.aggregate([
-      { $match: { ...rangeMatch, type: 'expense' } },
+      { $match: { ...rangeMatch, type: { $ne: 'transfer' } } },
       {
         $group: {
-          _id: { $dateToString: { format: '%Y-%m-%d', date: '$date' } },
+          _id: {
+            date: { $dateToString: { format: '%Y-%m-%d', date: '$date' } },
+            type: '$type'
+          },
           total: { $sum: '$amount' }
+        }
+      },
+      {
+        $group: {
+          _id: '$_id.date',
+          income: { $sum: { $cond: [{ $eq: ['$_id.type', 'income'] }, '$total', 0] } },
+          expenses: { $sum: { $cond: [{ $eq: ['$_id.type', 'expense'] }, '$total', 0] } }
+        }
+      },
+      {
+        $project: {
+          _id: 1,
+          income: 1,
+          expenses: 1,
+          net: { $subtract: ['$income', '$expenses'] },
+          total: '$expenses'
         }
       },
       { $sort: { '_id': 1 } }
